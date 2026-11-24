@@ -1,4 +1,6 @@
+import 'exif_data.dart';
 import 'exif_orientation.dart';
+import 'exif_share_policy.dart';
 import 'exif_tag.dart';
 
 /// A batch of EXIF edits for `ExifKit.write`.
@@ -6,6 +8,14 @@ import 'exif_tag.dart';
 /// On the device the edits are applied in this order: [strip], [removeGps],
 /// [setGps], tag removals, tag sets. Later calls on the same tag win.
 class ExifChanges {
+  /// Creates an empty batch.
+  ExifChanges();
+
+  /// The edits that make an image with metadata [current] comply with
+  /// [policy]. Pure: no I/O. See [applySharePolicy].
+  factory ExifChanges.forSharing(ExifData current, ExifSharePolicy policy) =>
+      ExifChanges()..applySharePolicy(current, policy);
+
   final Map<String, String> _set = {};
   final Set<String> _remove = {};
   Map<String, double>? _gps;
@@ -55,6 +65,18 @@ class ExifChanges {
     };
   }
 
+  /// Removes every GPS tag, then writes only this position (and altitude,
+  /// when given). Unlike [setGps], no other GPS tag (time stamps, speed,
+  /// direction, processing method, ...) survives.
+  void replaceGps({
+    required double latitude,
+    required double longitude,
+    double? altitude,
+  }) {
+    setGps(latitude: latitude, longitude: longitude, altitude: altitude);
+    _removeGps = true;
+  }
+
   /// Removes every GPS tag.
   void removeGps() {
     _gps = null;
@@ -98,6 +120,120 @@ class ExifChanges {
   void strip({bool keepOrientation = true}) {
     _strip = true;
     _keepOrientation = keepOrientation;
+  }
+
+  /// Records the edits [policy] asks for, given the image's current metadata
+  /// [current] (needed to coarsen the location and to normalise dates), and
+  /// returns the planned report: which tags of [current] will be removed or
+  /// changed. Pure: no I/O, so it can be unit-tested and shown to the user
+  /// before anything is written.
+  ///
+  /// In the planned report a coarsened `GPSLatitude` / `GPSLongitude` is shown
+  /// in decimal degrees; on the device ExifInterface stores it as
+  /// degrees/minutes/seconds rationals. Tags the reader does not return
+  /// (`MakerNote`, `Xmp`, `UserComment`) are still removed when the policy
+  /// says so, but can only be reported when [current] contains them.
+  ///
+  /// Throws [ArgumentError] for an invalid [policy].
+  ExifShareReport applySharePolicy(ExifData current, ExifSharePolicy policy) {
+    policy.validate();
+    final tags = current.tags;
+    void removeAll(Iterable<String> list) => list.forEach(remove);
+
+    if (policy.stripAll) {
+      strip(keepOrientation: policy.keepOrientation);
+    } else {
+      if (!policy.keepsEverything) removeAll(ExifSharePolicy.opaqueTags);
+      if (policy.location.mode == ExifLocationMode.remove) removeGps();
+      if (policy.removeTimeZone) removeAll(ExifSharePolicy.timeZoneTags);
+      switch (policy.dates) {
+        case ExifDatePolicy.keep:
+          break;
+        case ExifDatePolicy.dateOnly:
+          for (final tag in ExifSharePolicy.dateTags) {
+            final value = tags[tag];
+            if (value == null) continue;
+            final day = _dayOf(value);
+            if (day == null) {
+              remove(tag);
+            } else {
+              set(tag, '$day 00:00:00');
+            }
+          }
+          removeAll(ExifSharePolicy.subSecTags);
+          remove(ExifTag.gpsTimeStamp);
+        case ExifDatePolicy.remove:
+          removeAll(ExifSharePolicy.dateTags);
+          removeAll(ExifSharePolicy.subSecTags);
+          removeAll(ExifSharePolicy.timeZoneTags);
+      }
+      if (policy.removeDeviceIds) removeAll(ExifSharePolicy.deviceIdTags);
+      if (policy.removeOwner) removeAll(ExifSharePolicy.ownerTags);
+      if (!policy.keepCopyright) remove(ExifTag.copyright);
+      if (!policy.keepOrientation) remove(ExifTag.orientation);
+    }
+
+    if (policy.location.mode == ExifLocationMode.coarsen) {
+      final lat = current.latitude;
+      final lon = current.longitude;
+      if (lat == null || lon == null) {
+        removeGps(); // nothing to keep, or only redacted zeros
+      } else {
+        final p =
+            ExifLocationPolicy.round(lat, lon, policy.location.decimalPlaces!);
+        replaceGps(latitude: p.latitude, longitude: p.longitude);
+      }
+    }
+    if (policy.stripAll && policy.keepCopyright) {
+      final copyright = tags[ExifTag.copyright];
+      if (copyright != null && copyright.trim().isNotEmpty) {
+        set(ExifTag.copyright, copyright);
+      }
+    }
+    return ExifShareReport.compare(tags, _simulate(tags));
+  }
+
+  static final _dayPattern = RegExp(r'^\s*(\d{4})[:\-](\d{2})[:\-](\d{2})');
+
+  /// `YYYY:MM:DD` of an EXIF date, or null when it is not a real date.
+  static String? _dayOf(String value) {
+    final m = _dayPattern.firstMatch(value);
+    if (m == null) return null;
+    final y = int.parse(m.group(1)!);
+    final mo = int.parse(m.group(2)!);
+    final d = int.parse(m.group(3)!);
+    if (y == 0 || mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+    return '${m.group(1)}:${m.group(2)}:${m.group(3)}';
+  }
+
+  /// Models what the device does with this batch, in the order documented
+  /// on the class. Strip is modelled as "everything but the structural tags
+  /// (and orientation)"; GPS positions are written as decimal degrees.
+  Map<String, String> _simulate(Map<String, String> tags) {
+    final out = Map<String, String>.of(tags);
+    if (_strip) {
+      out.removeWhere((k, _) =>
+          !ExifSharePolicy.structuralTags.contains(k) &&
+          !(_keepOrientation && k == ExifTag.orientation));
+    }
+    if (_removeGps) out.removeWhere((k, _) => k.startsWith(ExifTag.gpsPrefix));
+    final gps = _gps;
+    if (gps != null) {
+      final lat = gps['latitude']!;
+      final lon = gps['longitude']!;
+      out[ExifTag.gpsLatitude] = '${lat.abs()}';
+      out[ExifTag.gpsLatitudeRef] = lat < 0 ? 'S' : 'N';
+      out[ExifTag.gpsLongitude] = '${lon.abs()}';
+      out[ExifTag.gpsLongitudeRef] = lon < 0 ? 'W' : 'E';
+      final alt = gps['altitude'];
+      if (alt != null) {
+        out[ExifTag.gpsAltitude] = '${alt.abs()}';
+        out[ExifTag.gpsAltitudeRef] = alt < 0 ? '1' : '0';
+      }
+    }
+    _remove.forEach(out.remove);
+    out.addAll(_set);
+    return out;
   }
 
   /// The platform payload.

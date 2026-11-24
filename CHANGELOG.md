@@ -1,3 +1,18 @@
+## 0.2.0
+
+- `ExifKit.prepareForSharing(source, destination, {policy})`: copies an image, removes or
+  normalises sensitive metadata on the copy only, and returns an `ExifShareReport` of the tags
+  actually removed or changed. Refuses `source == destination` (including via `..` or a
+  symbolic link) and deletes the copy if a step fails.
+- `ExifSharePolicy` with privacy-first defaults (`standard`) and a `strict` preset: location
+  remove / coarsen to N decimals / keep, time-zone offset removal (plus GPS UTC stamps), dates
+  keep / date-only / remove, device ids, owner text, copyright, orientation.
+- `ExifChanges.forSharing` / `ExifChanges.applySharePolicy`: the pure policy-to-edits step,
+  unit-testable without a device. `ExifChanges.replaceGps` writes a position after removing
+  every other GPS tag.
+- New `ExifTag` constants: `SubSecTime`, `SubSecTimeDigitized`, `LensSerialNumber`,
+  `ImageUniqueID`, `UserComment`, `MakerNote`, `Xmp`, resolution, colour space, EXIF version.
+
 ## 0.1.0
 
 - Initial release.

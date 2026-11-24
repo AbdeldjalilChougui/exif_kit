@@ -31,8 +31,14 @@ abstract final class ExifTag {
   /// UTC offset of [dateTimeDigitized], `+HH:MM`.
   static const offsetTimeDigitized = 'OffsetTimeDigitized';
 
+  /// Fractional seconds of [dateTime], as digits.
+  static const subSecTime = 'SubSecTime';
+
   /// Fractional seconds of [dateTimeOriginal], as digits.
   static const subSecTimeOriginal = 'SubSecTimeOriginal';
+
+  /// Fractional seconds of [dateTimeDigitized], as digits.
+  static const subSecTimeDigitized = 'SubSecTimeDigitized';
 
   /// Image description.
   static const imageDescription = 'ImageDescription';
@@ -48,6 +54,21 @@ abstract final class ExifTag {
 
   /// Body serial number.
   static const bodySerialNumber = 'BodySerialNumber';
+
+  /// Lens serial number.
+  static const lensSerialNumber = 'LensSerialNumber';
+
+  /// Unique image id written by some cameras.
+  static const imageUniqueId = 'ImageUniqueID';
+
+  /// Free-text user comment.
+  static const userComment = 'UserComment';
+
+  /// Opaque manufacturer data block (may hold serials, GPS, dates).
+  static const makerNote = 'MakerNote';
+
+  /// Embedded XMP packet (may duplicate GPS, dates, owner).
+  static const xmp = 'Xmp';
 
   /// Lens model.
   static const lensModel = 'LensModel';
@@ -78,6 +99,24 @@ abstract final class ExifTag {
 
   /// Valid image height.
   static const pixelYDimension = 'PixelYDimension';
+
+  /// Horizontal resolution.
+  static const xResolution = 'XResolution';
+
+  /// Vertical resolution.
+  static const yResolution = 'YResolution';
+
+  /// Unit of [xResolution] and [yResolution].
+  static const resolutionUnit = 'ResolutionUnit';
+
+  /// Colour space.
+  static const colorSpace = 'ColorSpace';
+
+  /// EXIF version.
+  static const exifVersion = 'ExifVersion';
+
+  /// Prefix shared by every GPS tag name.
+  static const gpsPrefix = 'GPS';
 
   /// `N` or `S`.
   static const gpsLatitudeRef = 'GPSLatitudeRef';

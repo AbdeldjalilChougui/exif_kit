@@ -7,6 +7,7 @@ import 'exceptions.dart';
 import 'exif_changes.dart';
 import 'exif_data.dart';
 import 'exif_orientation.dart';
+import 'exif_share_policy.dart';
 import 'jpeg_exif_reader.dart';
 
 /// Reads and writes EXIF metadata.
@@ -171,6 +172,107 @@ abstract final class ExifKit {
   /// Privacy helper that removes metadata, see [ExifChanges.strip].
   static Future<void> strip(String path, {bool keepOrientation = true}) =>
       write(path, ExifChanges()..strip(keepOrientation: keepOrientation));
+
+  /// Makes a copy of [source] that is safe to share under [policy], at
+  /// [destination], and reports what was removed or changed.
+  ///
+  /// The original is never modified: [source] is copied to [destination]
+  /// (overwriting it), the copy is read, [ExifChanges.applySharePolicy] builds
+  /// the edits, they are written to the copy, and the copy is read again. The
+  /// returned report compares the two reads, so it shows what is actually in
+  /// the file now. If any step after the copy fails, the copy is deleted so
+  /// no unredacted file is left behind.
+  ///
+  /// Android only, JPEG, PNG and WebP (the formats [write] supports).
+  /// [source] must be a file path (copy a `content://` image to a file
+  /// first); [destination] an absolute path the app can write, different from
+  /// [source]. Throws [ExifInvalidArgumentException] for bad arguments
+  /// (including `source == destination` and an invalid [policy]),
+  /// [ExifFileNotFoundException] when [source] does not exist,
+  /// [ExifUnsupportedPlatformException] off Android, and the usual read and
+  /// write errors.
+  ///
+  /// The embedded EXIF thumbnail is kept (ExifInterface rewrites it); it is a
+  /// small copy of the original pixels. Re-encode the image if it must go.
+  static Future<ExifShareReport> prepareForSharing(
+    String source,
+    String destination, {
+    ExifSharePolicy policy = ExifSharePolicy.standard,
+  }) async {
+    _checkSource(source);
+    if (destination.isEmpty) {
+      throw const ExifInvalidArgumentException('Destination must not be empty');
+    }
+    if (_isUri(source)) {
+      throw const ExifInvalidArgumentException(
+          'Source must be a file path; copy content:// images to a file first');
+    }
+    if (_isUri(destination)) {
+      throw const ExifWriteNotAllowedException(
+          'Destination must be a file path the app can write, not a '
+          'content:// URI');
+    }
+    if (!destination.startsWith('/')) {
+      throw ExifInvalidArgumentException(
+          'Expected an absolute destination path: $destination');
+    }
+    try {
+      policy.validate();
+    } on ArgumentError catch (e) {
+      throw ExifInvalidArgumentException('Invalid policy: ${e.message}');
+    }
+    if (_samePath(source, destination)) {
+      throw const ExifInvalidArgumentException(
+          'Destination must differ from source: the original is never '
+          'modified');
+    }
+    if (!_native) {
+      throw const ExifUnsupportedPlatformException(
+          'Writing EXIF is only supported on Android');
+    }
+    try {
+      await File(source).copy(destination);
+    } on PathNotFoundException catch (e) {
+      throw ExifFileNotFoundException('${e.message}: ${e.path ?? source}');
+    } on FileSystemException catch (e) {
+      throw ExifIoException('${e.message}: ${e.path ?? destination}');
+    }
+    try {
+      final before = await read(destination);
+      final changes = ExifChanges()..applySharePolicy(before, policy);
+      await write(destination, changes);
+      final after = await read(destination);
+      return ExifShareReport.compare(before.tags, after.tags);
+    } catch (_) {
+      try {
+        await File(destination).delete();
+      } on FileSystemException {
+        // Best effort; the original error matters more.
+      }
+      rethrow;
+    }
+  }
+
+  static bool _samePath(String a, String b) {
+    String norm(String p) => File(p).absolute.uri.normalizePath().toFilePath();
+    if (norm(a) == norm(b)) return true;
+    // Symbolic links: compare the targets (identicalSync compares the links).
+    String real(String p) {
+      try {
+        return File(p).resolveSymbolicLinksSync();
+      } on FileSystemException {
+        return norm(p);
+      }
+    }
+
+    if (real(a) == real(b)) return true;
+    try {
+      // Hard links: same inode.
+      return FileSystemEntity.identicalSync(a, b);
+    } on FileSystemException {
+      return false; // one of them does not exist yet
+    }
+  }
 
   static Future<Uint8List> _readBytes(String path) async {
     final file = File(path);

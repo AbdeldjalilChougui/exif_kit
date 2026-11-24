@@ -140,6 +140,32 @@ void main() {
     expect((await ExifKit.readFile(copy.path)).hasGps, isFalse);
   });
 
+  testWidgets('prepareForSharing cleans a copy and leaves the original',
+      (tester) async {
+    final before = await File(path).readAsBytes();
+    final dest = '$_files/share.jpg';
+    final report = await ExifKit.prepareForSharing(path, dest,
+        policy: const ExifSharePolicy(
+            location: ExifLocationPolicy.coarsen(1),
+            dates: ExifDatePolicy.dateOnly));
+    debugPrint('share report: $report');
+    expect(await File(path).readAsBytes(), before);
+    final shared = await ExifKit.read(dest);
+    expect(shared.hasGps, isTrue);
+    expect(shared.altitude, isNull);
+    expect(shared.offsetTimeOriginal, isNull);
+    final t = shared.dateTimeOriginal!;
+    expect([t.hour, t.minute, t.second], [0, 0, 0]);
+    expect(report.removed, contains('OffsetTimeOriginal'));
+    expect(report.changed.keys, containsAll(['GPSLatitude', 'GPSLongitude']));
+    // The pure-Dart reader sees the same file.
+    expect((await ExifKit.readFile(dest)).offsetTimeOriginal, isNull);
+
+    await expectLater(ExifKit.prepareForSharing(path, path),
+        throwsA(isA<ExifInvalidArgumentException>()));
+    await expectDecodable(dest);
+  });
+
   testWidgets('a PNG without EXIF reads as no tags, not zeros', (tester) async {
     final recorder = ui.PictureRecorder();
     ui.Canvas(recorder).drawRect(const ui.Rect.fromLTWH(0, 0, 8, 6),
