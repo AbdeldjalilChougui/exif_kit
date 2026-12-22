@@ -70,8 +70,14 @@ abstract final class ExifTag {
   /// Embedded XMP packet (may duplicate GPS, dates, owner).
   static const xmp = 'Xmp';
 
+  /// Lens maker.
+  static const lensMake = 'LensMake';
+
   /// Lens model.
   static const lensModel = 'LensModel';
+
+  /// Focal length for a 35 mm film camera, in whole millimetres (0 = unknown).
+  static const focalLengthIn35mmFilm = 'FocalLengthIn35mmFilm';
 
   /// Exposure time in seconds.
   static const exposureTime = 'ExposureTime';

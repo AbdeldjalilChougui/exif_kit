@@ -113,6 +113,19 @@ class ExifData {
   /// Focal length in millimetres.
   double? get focalLength => _number(ExifTag.focalLength);
 
+  /// Focal length for a 35 mm film camera, in whole millimetres. `null` when
+  /// missing or 0, which EXIF uses for unknown.
+  int? get focalLengthIn35mmFilm {
+    final v = _int(ExifTag.focalLengthIn35mmFilm);
+    return v == null || v <= 0 ? null : v;
+  }
+
+  /// Lens maker.
+  String? get lensMake => _text(ExifTag.lensMake);
+
+  /// Lens model.
+  String? get lensModel => _text(ExifTag.lensModel);
+
   /// Width in pixels (`ImageWidth`, else `PixelXDimension`).
   int? get width => _int(ExifTag.imageWidth) ?? _int(ExifTag.pixelXDimension);
 

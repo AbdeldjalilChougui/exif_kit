@@ -122,6 +122,28 @@ void main() {
       expect(d.height, 3024);
     });
 
+    test('lens make, lens model and 35 mm focal length', () {
+      final d = ExifData(tags: const {
+        'LensMake': 'Google',
+        'LensModel': ' Pixel 7a back camera 5.43mm f/1.89 ',
+        'FocalLengthIn35mmFilm': '26',
+      });
+      expect(d.lensMake, 'Google');
+      expect(d.lensModel, 'Pixel 7a back camera 5.43mm f/1.89');
+      expect(d.focalLengthIn35mmFilm, 26);
+    });
+
+    test('lens values missing, blank or unknown (0) are null', () {
+      expect(ExifData(tags: const {}).lensMake, isNull);
+      expect(ExifData(tags: const {}).focalLengthIn35mmFilm, isNull);
+      final d = ExifData(tags: const {
+        'LensModel': '  ',
+        'FocalLengthIn35mmFilm': '0',
+      });
+      expect(d.lensModel, isNull);
+      expect(d.focalLengthIn35mmFilm, isNull);
+    });
+
     test('trimmed strings; empty strings are null', () {
       final d = ExifData(tags: const {'Make': ' Google  ', 'Model': '   '});
       expect(d.make, 'Google');

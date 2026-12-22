@@ -14,7 +14,8 @@ elsewhere (JPEG files only, no writing).
 - `ExifKit.read(pathOrUri)` returns `ExifData` with typed getters: `make`, `model`, `software`,
   `orientation`, `rotationDegrees`, `dateTimeOriginal`, `offsetTimeOriginal`,
   `dateTimeOriginalUtc`, `latitude`, `longitude`, `altitude`, `exposureTime`, `fNumber`, `iso`,
-  `focalLength`, `width`, `height`, plus the raw `tags` map.
+  `focalLength`, `focalLengthIn35mmFilm`, `lensMake`, `lensModel`, `width`, `height`, plus the
+  raw `tags` map.
 - Reads file paths and `content://` URIs (via `ContentResolver.openFileDescriptor`), including
   `MediaStore.setRequireOriginal` for unredacted GPS on Android 10+.
 - Formats: whatever androidx ExifInterface 1.4 reads (JPEG, PNG, WebP, HEIF/HEIC/AVIF, DNG and

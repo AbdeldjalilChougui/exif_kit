@@ -10,6 +10,8 @@
 - `ExifChanges.forSharing` / `ExifChanges.applySharePolicy`: the pure policy-to-edits step,
   unit-testable without a device. `ExifChanges.replaceGps` writes a position after removing
   every other GPS tag.
+- `ExifData.lensMake`, `ExifData.lensModel` and `ExifData.focalLengthIn35mmFilm` (`null` when
+  missing or 0), with `ExifTag.lensMake` and `ExifTag.focalLengthIn35mmFilm`.
 - New `ExifTag` constants: `SubSecTime`, `SubSecTimeDigitized`, `LensSerialNumber`,
   `ImageUniqueID`, `UserComment`, `MakerNote`, `Xmp`, resolution, colour space, EXIF version.
 
