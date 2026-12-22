@@ -1,0 +1,33 @@
+name: Bug report
+description: Something reads or writes EXIF incorrectly, or throws.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you got (include the exception, if any).
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: exif_kit 0.2.0, Flutter 3.24.0
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device / platform
+      placeholder: Pixel 7a, Android 15 (or iOS / desktop for the pure-Dart reader)
+  - type: input
+    id: format
+    attributes:
+      label: Image format and source
+      placeholder: JPEG from the camera app, PNG from a screenshot, content:// URI from the photo picker...
+  - type: textarea
+    id: sample
+    attributes:
+      label: Sample file or tag dump
+      description: Attach a sample file if you can share it (strip private data first), or paste the tags from `ExifData.tags`.
