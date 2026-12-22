@@ -10,6 +10,10 @@
 - `ExifChanges.forSharing` / `ExifChanges.applySharePolicy`: the pure policy-to-edits step,
   unit-testable without a device. `ExifChanges.replaceGps` writes a position after removing
   every other GPS tag.
+- The pure-Dart reader now reads PNG (`eXIf` chunk) and WebP (`EXIF` chunk) as well as JPEG,
+  through the new `ExifReader`. `ExifKit.readFile`, `ExifKit.readBytes`, `ExifKit.thumbnail` and
+  the non-Android fallback of `ExifKit.read` use it. Image size comes from `IHDR` / `VP8X` /
+  `VP8 ` / `VP8L` when the EXIF data has none. `JpegExifReader` is unchanged.
 - `ExifData.lensMake`, `ExifData.lensModel` and `ExifData.focalLengthIn35mmFilm` (`null` when
   missing or 0), with `ExifTag.lensMake` and `ExifTag.focalLengthIn35mmFilm`.
 - New `ExifTag` constants: `SubSecTime`, `SubSecTimeDigitized`, `LensSerialNumber`,

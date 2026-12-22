@@ -14,8 +14,8 @@ import 'jpeg_exif_reader.dart';
 ///
 /// On Android every call goes through androidx ExifInterface (JPEG, PNG,
 /// WebP, HEIF, DNG and the raw formats it supports). Elsewhere, and when the
-/// plugin is not registered, reads fall back to [JpegExifReader] for JPEG
-/// files; writes need Android.
+/// plugin is not registered, reads fall back to [ExifReader] for JPEG, PNG
+/// and WebP files; writes need Android.
 ///
 /// Reads accept a file path or, on Android, a `content://` URI. **Writes need
 /// a file path the app is allowed to write**, such as a file in the app's
@@ -70,12 +70,13 @@ abstract final class ExifKit {
     return readFile(source);
   }
 
-  /// Reads a JPEG file with the pure-Dart reader on any platform.
+  /// Reads a JPEG, PNG or WebP file with the pure-Dart reader on any
+  /// platform.
   static Future<ExifData> readFile(String path) async =>
-      JpegExifReader.read(await _readBytes(path));
+      ExifReader.read(await _readBytes(path));
 
-  /// Parses in-memory JPEG [bytes] with the pure-Dart reader.
-  static ExifData readBytes(Uint8List bytes) => JpegExifReader.read(bytes);
+  /// Parses in-memory JPEG, PNG or WebP [bytes] with the pure-Dart reader.
+  static ExifData readBytes(Uint8List bytes) => ExifReader.read(bytes);
 
   /// Returns the embedded EXIF thumbnail of [source], or `null`.
   static Future<Uint8List?> thumbnail(
@@ -97,7 +98,7 @@ abstract final class ExifKit {
       throw const ExifUnsupportedPlatformException(
           'content:// URIs can only be read on Android');
     }
-    return JpegExifReader.thumbnail(await _readBytes(source));
+    return ExifReader.thumbnail(await _readBytes(source));
   }
 
   /// Clockwise rotation, in degrees, needed to display [source] upright.

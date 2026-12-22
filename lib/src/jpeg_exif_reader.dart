@@ -93,6 +93,151 @@ abstract final class JpegExifReader {
       b[start + 5] == 0;
 }
 
+/// Pure-Dart EXIF reader for JPEG, PNG and WebP, the formats that
+/// `ExifKit.write` supports on Android.
+///
+/// JPEG goes through [JpegExifReader]. For PNG it reads the `eXIf` chunk and
+/// for WebP the `EXIF` chunk of the RIFF container; both hold the same TIFF
+/// block as a JPEG APP1 segment. When the EXIF data has no `ImageWidth` /
+/// `ImageLength`, they are taken from the PNG `IHDR` chunk or the WebP
+/// `VP8X`, `VP8 ` or `VP8L` chunk.
+abstract final class ExifReader {
+  /// Parses the EXIF metadata of the JPEG, PNG or WebP image in [bytes].
+  ///
+  /// Throws [ExifUnsupportedFormatException] for any other format and
+  /// [ExifFormatException] if the EXIF block has an invalid TIFF header.
+  static ExifData read(Uint8List bytes) => _parse(bytes).data;
+
+  /// Returns the embedded EXIF thumbnail (usually a small JPEG), or `null`.
+  static Uint8List? thumbnail(Uint8List bytes) => _parse(bytes).thumbnail;
+
+  static _Result _parse(Uint8List bytes) {
+    if (_isPng(bytes)) return _png(bytes);
+    if (_isWebp(bytes)) return _webp(bytes);
+    if (bytes.length >= 3 &&
+        bytes[0] == 0xFF &&
+        bytes[1] == 0xD8 &&
+        bytes[2] == 0xFF) {
+      return JpegExifReader._parse(bytes);
+    }
+    throw const ExifUnsupportedFormatException(
+        'Not a JPEG, PNG or WebP file; the pure-Dart reader supports only '
+        'those formats');
+  }
+
+  static const _pngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
+
+  static bool _isPng(Uint8List b) {
+    if (b.length < 8) return false;
+    for (var i = 0; i < 8; i++) {
+      if (b[i] != _pngSignature[i]) return false;
+    }
+    return true;
+  }
+
+  static bool _isWebp(Uint8List b) =>
+      b.length >= 12 && _fourcc(b, 0) == 'RIFF' && _fourcc(b, 8) == 'WEBP';
+
+  static String _fourcc(Uint8List b, int at) =>
+      String.fromCharCodes(b, at, at + 4);
+
+  static int _be32(Uint8List b, int at) =>
+      b[at] << 24 | b[at + 1] << 16 | b[at + 2] << 8 | b[at + 3];
+
+  static int _le32(Uint8List b, int at) =>
+      b[at] | b[at + 1] << 8 | b[at + 2] << 16 | b[at + 3] << 24;
+
+  static int _le24(Uint8List b, int at) =>
+      b[at] | b[at + 1] << 8 | b[at + 2] << 16;
+
+  /// PNG: 8-byte signature, then chunks of length (BE), type, data, CRC.
+  static _Result _png(Uint8List b) {
+    Uint8List? tiff;
+    int? width;
+    int? height;
+    var pos = 8;
+    while (pos + 8 <= b.length) {
+      final length = _be32(b, pos);
+      final type = _fourcc(b, pos + 4);
+      final start = pos + 8;
+      if (length < 0 || start + length > b.length) break;
+      if (type == 'IHDR' && length >= 8) {
+        width = _be32(b, start);
+        height = _be32(b, start + 4);
+      } else if (type == 'eXIf' && tiff == null) {
+        tiff = Uint8List.sublistView(b, start, start + length);
+      } else if (type == 'IEND') {
+        break;
+      }
+      pos = start + length + 4; // skip the CRC
+    }
+    return _fromTiff(tiff, ExifImageFormat.png, width, height);
+  }
+
+  /// WebP: `RIFF` size `WEBP`, then chunks of FourCC, size (LE), data, padded
+  /// to an even length.
+  static _Result _webp(Uint8List b) {
+    Uint8List? tiff;
+    int? width;
+    int? height;
+    var end = 8 + _le32(b, 4);
+    if (end > b.length || end < 12) end = b.length;
+    var pos = 12;
+    while (pos + 8 <= end) {
+      final type = _fourcc(b, pos);
+      final size = _le32(b, pos + 4);
+      final start = pos + 8;
+      if (size < 0 || start + size > end) break;
+      switch (type) {
+        case 'VP8X' when size >= 10:
+          width = _le24(b, start + 4) + 1;
+          height = _le24(b, start + 7) + 1;
+        case 'VP8 ' when size >= 10 && width == null:
+          // Frame tag (3 bytes), start code 9D 01 2A, then 14-bit sizes.
+          if (b[start + 3] == 0x9D &&
+              b[start + 4] == 0x01 &&
+              b[start + 5] == 0x2A) {
+            width = (b[start + 6] | b[start + 7] << 8) & 0x3FFF;
+            height = (b[start + 8] | b[start + 9] << 8) & 0x3FFF;
+          }
+        case 'VP8L' when size >= 5 && width == null:
+          if (b[start] == 0x2F) {
+            final bits = _le32(b, start + 1);
+            width = (bits & 0x3FFF) + 1;
+            height = (bits >> 14 & 0x3FFF) + 1;
+          }
+        case 'EXIF' when tiff == null:
+          tiff = Uint8List.sublistView(b, start, start + size);
+      }
+      pos = start + size + (size.isOdd ? 1 : 0);
+    }
+    return _fromTiff(tiff, ExifImageFormat.webp, width, height);
+  }
+
+  static _Result _fromTiff(
+    Uint8List? tiff,
+    ExifImageFormat format,
+    int? width,
+    int? height,
+  ) {
+    // Some writers keep the JPEG-style `Exif\0\0` header in the chunk.
+    if (tiff != null && JpegExifReader._isExifHeader(tiff, 0, tiff.length)) {
+      tiff = Uint8List.sublistView(tiff, 6);
+    }
+    final tags = <String, String>{};
+    Uint8List? thumb;
+    if (tiff != null) thumb = _TiffParser(tiff, tags).parse();
+    if (width != null && height != null && width > 0 && height > 0) {
+      tags.putIfAbsent('ImageWidth', () => '$width');
+      tags.putIfAbsent('ImageLength', () => '$height');
+    }
+    return _Result(
+      ExifData(tags: tags, format: format, hasThumbnail: thumb != null),
+      thumb,
+    );
+  }
+}
+
 class _Result {
   _Result(this.data, this.thumbnail);
   final ExifData data;

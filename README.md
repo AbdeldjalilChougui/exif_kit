@@ -1,13 +1,14 @@
 # exif_kit
 
 Read and write EXIF metadata (GPS, orientation, capture date with time-zone offset, camera
-settings) through androidx ExifInterface, with a pure-Dart JPEG reader as a fallback.
+settings) through androidx ExifInterface, with a pure-Dart JPEG, PNG and WebP reader as a
+fallback.
 
 [![pub package](https://img.shields.io/pub/v/exif_kit.svg)](https://pub.dev/packages/exif_kit)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 **Android only; iOS not supported.** Native read/write on Android; pure-Dart read fallback
-elsewhere (JPEG files only, no writing).
+elsewhere (JPEG, PNG and WebP files, no writing).
 
 ## Features
 
@@ -26,9 +27,10 @@ elsewhere (JPEG files only, no writing).
   with location removed or coarsened, time-zone offset, serials and owner text removed, and a
   report of what changed. The original is never touched.
 - `ExifKit.thumbnail(source)` and `ExifKit.rotationDegrees(source)`.
-- `JpegExifReader` / `ExifKit.readFile` / `ExifKit.readBytes`: a dependency-free Dart reader for
-  JPEG (IFD0, Exif, GPS and the IFD1 thumbnail, little- and big-endian) that produces the same
-  tag strings as ExifInterface. Works in unit tests and on any platform with `dart:io`.
+- `ExifReader` / `ExifKit.readFile` / `ExifKit.readBytes`: a dependency-free Dart reader for
+  JPEG, PNG (`eXIf` chunk) and WebP (`EXIF` chunk): IFD0, Exif, GPS and the IFD1 thumbnail,
+  little- and big-endian, with the same tag strings as ExifInterface. `JpegExifReader` is the
+  JPEG-only part. Works in unit tests and on any platform with `dart:io`.
 - Sealed, typed errors (`ExifFileNotFoundException`, `ExifAccessDeniedException`,
   `ExifWriteNotAllowedException`, `ExifUnsupportedFormatException`, ...).
 
@@ -153,20 +155,21 @@ where it needs to go (for example through MediaStore).
 ### Pure-Dart reader
 
 ```dart
-final data = JpegExifReader.read(jpegBytes); // any platform
-final thumb = JpegExifReader.thumbnail(jpegBytes);
+final data = ExifReader.read(bytes); // JPEG, PNG or WebP, any platform
+final thumb = ExifReader.thumbnail(bytes);
 ```
 
 ## Limitations
 
-- Android only; iOS not supported. On other platforms only reading JPEG files works, through
+- Android only; iOS not supported. On other platforms only reading JPEG, PNG and WebP works, through
   the pure-Dart reader; writes throw `ExifUnsupportedPlatformException`.
 - Writing is limited to JPEG, PNG and WebP (ExifInterface cannot save HEIF, DNG or raw files).
 - `strip` removes the tags ExifInterface knows (including GPS, dates, camera, lens and body
   serials, owner, user comment, maker note and XMP), but ExifInterface re-writes the embedded
   EXIF thumbnail, which is a small copy of the original picture. Re-encode the image if you need
   that gone too.
-- The pure-Dart reader handles JPEG only and a core tag set (IFD0, Exif, GPS, IFD1 thumbnail).
+- The pure-Dart reader handles JPEG, PNG and WebP (not HEIF, see #3) and a core tag set (IFD0,
+  Exif, GPS, IFD1 thumbnail).
   It does not parse maker notes, XMP or IPTC.
 - On Android 10+ GPS tags in media URIs are redacted unless the app holds
   `ACCESS_MEDIA_LOCATION` and passes `requireOriginal: true`. Redacted GPS arrives as zeros
