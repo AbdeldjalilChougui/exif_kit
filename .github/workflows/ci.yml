@@ -28,6 +28,9 @@ jobs:
       # Infos (e.g. deprecations in newer Flutter) are reported but don't fail.
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
+      - name: Show files changed by the toolchain
+        if: matrix.flutter == 'stable'
+        run: git diff
       - name: pub publish dry run
         if: matrix.flutter == 'stable'
         run: flutter pub publish --dry-run
